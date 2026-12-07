@@ -1,0 +1,6 @@
+{
+  "version": 1,
+  "description": "Run Pages Functions only for the API and CV download tracking; everything else is served as static files.",
+  "include": ["/api/*", "/assets/Larry_Encomienda_Senior_Data_Engineer_CV.pdf"],
+  "exclude": []
+}

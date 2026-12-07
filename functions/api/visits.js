@@ -1,14 +1,8 @@
 // Cloudflare Pages Function for a privacy-minimal approximate visit counter.
 // Bind a Cloudflare D1 database as DB. Do not publish private visitor information.
-const json = (data, status = 200) => new Response(JSON.stringify(data), {
-  status,
-  headers: {
-    'content-type': 'application/json; charset=utf-8',
-    'cache-control': 'no-store',
-    'access-control-allow-origin': 'same-origin',
-    'x-content-type-options': 'nosniff'
-  }
-});
+// Only the public all-time total is returned here; daily figures and CV download data
+// are available only through /api/analytics with the private ANALYTICS_TOKEN.
+import { json, ensureSchema, recordVisit } from '../_lib/analytics.js';
 
 export async function onRequest(context) {
   const { request, env } = context;
@@ -16,18 +10,15 @@ export async function onRequest(context) {
   const method = request.method.toUpperCase();
   try {
     if (method === 'GET') {
+      await ensureSchema(env.DB);
       const row = await env.DB.prepare('SELECT visits FROM site_counter WHERE id = 1').first();
       return json({ visits: Number(row?.visits ?? 0), measurement: 'approximate visits' });
     }
     if (method === 'POST') {
-      const row = await env.DB.prepare(`
-        INSERT INTO site_counter (id, visits) VALUES (1, 1)
-        ON CONFLICT(id) DO UPDATE SET visits = visits + 1
-        RETURNING visits
-      `).first();
-      return json({ visits: Number(row.visits), measurement: 'approximate visits' });
+      const { visits } = await recordVisit(env, request);
+      return json({ visits, measurement: 'approximate visits' });
     }
-    return json({ error: 'Method not allowed' }, 405);
+    return json({ error: 'Method not allowed' }, 405, { allow: 'GET, POST' });
   } catch (error) {
     console.error('Visitor counter error:', error);
     return json({ error: 'Visitor counter temporarily unavailable' }, 503);
